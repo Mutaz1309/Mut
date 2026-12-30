@@ -1,0 +1,17 @@
+name: Build IPA
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          xcodebuild -project PhoneCapabilities.xcodeproj -scheme PhoneCapabilities -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/PhoneCapabilities.app Payload/
+          zip -r PhoneCapabilities-unsigned.ipa Payload
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ipa-v1 PhoneCapabilities-unsigned.ipa --title "PhoneCapabilities IPA" --notes "Unsigned IPA - sign it with your signing tool" || gh release upload ipa-v1 PhoneCapabilities-unsigned.ipa --clobber
