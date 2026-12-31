@@ -30,6 +30,15 @@ final class SystemMonitor: ObservableObject {
     @Published var localIP: String = "—"
     @Published var history: [LiveSample] = []
     @Published var batteryHistory: [BatterySample] = []
+    @Published var lightweightMode: Bool = UserDefaults.standard.bool(forKey: "lightweightMode") {
+        didSet {
+            UserDefaults.standard.set(lightweightMode, forKey: "lightweightMode")
+            restartTimerIfNeeded()
+        }
+    }
+    @Published var autoPurgeOnPressure: Bool = UserDefaults.standard.bool(forKey: "autoPurge") {
+        didSet { UserDefaults.standard.set(autoPurgeOnPressure, forKey: "autoPurge") }
+    }
 
     let ramTotal: UInt64 = ProcessInfo.processInfo.physicalMemory
     var ramPercent: Double {
@@ -40,12 +49,15 @@ final class SystemMonitor: ObservableObject {
     private var prevCPUTicks: [(total: UInt64, idle: UInt64)] = []
     private let pathMonitor = NWPathMonitor()
     private var thermalObserver: NSObjectProtocol?
+    private var memoryPressureSource: DispatchSourceMemoryPressure?
+    private var lastChargingHeatNotification: Date?
 
     init() {
         UIDevice.current.isBatteryMonitoringEnabled = true
         loadBatteryHistory()
         startNetworkMonitor()
         observeThermal()
+        observeMemoryPressure()
         refresh()
     }
 
@@ -57,9 +69,16 @@ final class SystemMonitor: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        let interval = lightweightMode ? 10.0 : 2.0
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.refresh()
         }
+    }
+
+    private func restartTimerIfNeeded() {
+        guard timer != nil else { return }
+        stop()
+        start()
     }
 
     func stop() {
@@ -77,6 +96,57 @@ final class SystemMonitor: ObservableObject {
         history.append(LiveSample(date: Date(), cpu: cpuPercent, ramPercent: ramPercent))
         if history.count > 90 { history.removeFirst(history.count - 90) }
         recordBatterySampleIfNeeded()
+        checkChargingHeat()
+    }
+
+    private func checkChargingHeat() {
+        let charging = batteryState == .charging || batteryState == .full
+        guard charging, thermal != .nominal else { return }
+        if let last = lastChargingHeatNotification,
+           Date().timeIntervalSince(last) < 1800 { return }
+        lastChargingHeatNotification = Date()
+        DiagnosticsLog.shared.add("سخونة أثناء الشحن",
+                                  "الحرارة \(thermal.arabicName) والجهاز موصول بالشاحن — شحن \(Fmt.percent(batteryLevel * 100))")
+        let content = UNMutableNotificationContent()
+        content.title = "الجهاز يسخن أثناء الشحن"
+        content.body = "حرارة الهاتف \(thermal.arabicName) وهو يشحن. شيل الكفر، وخفف الاستخدام الثقيل أو الشحن اللاسلكي لحد ما يبرد."
+        content.sound = .default
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "charging-heat-\(Date().timeIntervalSince1970)",
+                                  content: content, trigger: nil))
+    }
+
+    private func observeMemoryPressure() {
+        let source = DispatchSource.makeMemoryPressureSource(
+            eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in
+            guard let self else { return }
+            let event = source.data
+            DiagnosticsLog.shared.add(
+                "ضغط ذاكرة",
+                event.contains(.critical) ? "ضغط حرج على الذاكرة" : "تحذير ضغط ذاكرة")
+            if self.autoPurgeOnPressure && event.contains(.critical) {
+                DispatchQueue.global(qos: .utility).async {
+                    Self.purgeMemoryCache()
+                }
+            }
+        }
+        source.resume()
+        memoryPressureSource = source
+    }
+
+    static func purgeMemoryCache() {
+        var blocks: [UnsafeMutableRawPointer] = []
+        let chunk = 64 * 1024 * 1024
+        for _ in 0..<16 {
+            if os_proc_available_memory() < 350 * 1024 * 1024 { break }
+            guard let block = malloc(chunk) else { break }
+            memset(block, 0x5A, chunk)
+            blocks.append(block)
+        }
+        Thread.sleep(forTimeInterval: 0.6)
+        for block in blocks { free(block) }
+        URLCache.shared.removeAllCachedResponses()
     }
 
     // MARK: CPU

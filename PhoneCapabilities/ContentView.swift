@@ -66,6 +66,7 @@ enum DeviceInfo {
 
 struct ContentView: View {
     @StateObject private var monitor = SystemMonitor()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -82,6 +83,14 @@ struct ContentView: View {
         }
         .environmentObject(monitor)
         .onAppear { monitor.start() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .background {
+                monitor.stop()
+                BackgroundRefresh.schedule()
+            } else if phase == .active {
+                monitor.start()
+            }
+        }
     }
 }
 
@@ -364,6 +373,20 @@ struct BatteryView: View {
                 .padding()
                 .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
 
+                CarPlayCard()
+                EventLogCard()
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("الوضع الخفيف والخلفية", systemImage: "leaf").font(.headline)
+                    Toggle("وضع خفيف جداً (تحديث كل ١٠ ثواني)", isOn: $monitor.lightweightMode)
+                    Toggle("تنظيف ذاكرة تلقائي عند ضغط حرج", isOn: $monitor.autoPurgeOnPressure)
+                    Text("التطبيق ما بيضل شغّال بالخلفية باستمرار — iOS بيوقّف التطبيقات بالخلفية عشان يحمي البطارية، وأي تطبيق بيدّعي غير هيك يا بيكذب يا بيستنزف بطاريتك. بدل هيك: فحص خلفي خفيف بيجدوله النظام كل فترة ليفحص الحرارة والشحن ويحذّرك إذا سخن، ومراقبة مباشرة وانت فاتح التطبيق.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding()
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
+
                 Text("ملاحظة صريحة: «صحة البطارية / السعة القصوى» وأكثر التطبيقات استهلاكاً للبطارية معلومات نظام، وApple ما بتسمح لأي تطبيق يقرأها. بتلاقيها بالإعدادات ← البطارية، وزر فتحها موجود بتبويب التنظيف.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -461,10 +484,12 @@ struct MoreView: View {
                     infoRow("Face ID", faceIDAvailable ? "متاح" : "غير متاح")
                     infoRow("دقة الشاشة",
                             "\(Int(UIScreen.main.nativeBounds.width))×\(Int(UIScreen.main.nativeBounds.height))")
-                    infoRow("إصدار التطبيق", "2.0")
+                    infoRow("إصدار التطبيق", "2.1")
                 }
                 .padding()
                 .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
+
+                SecurityCard()
             }
             .padding()
         }
