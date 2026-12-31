@@ -62,12 +62,7 @@
 		A40000032C00000100000001 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A20000042C00000100000001 /* SystemMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMonitor.swift; sourceTree = "<group>"; };
-		A20000052C00000100000001 /* Benchmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Benchmarks.swift; sourceTree = "<group>"; };
-		A20000062C00000100000001 /* CleanupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanupView.swift; sourceTree = "<group>"; };
-		A20000072C00000100000001 /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
-		A20000082C00000100000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A20000032C00000100000001 /* PhoneCapabilities.app */,
+				A20000032C00000100000001 /* PhoneCapabilities.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
